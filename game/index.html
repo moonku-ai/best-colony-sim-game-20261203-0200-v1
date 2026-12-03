@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Emberfall Vale — a colony sim</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #142a22; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #2a2118; }
+  #stage { position: relative; width: 1280px; height: 720px; transform-origin: top left; background: #1e3a2f; }
+  #game { position: absolute; inset: 0; width: 1280px; height: 720px; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* Top bar: title, day and season, resources, time controls. */
+  #topbar { position: absolute; top: 0; left: 0; right: 0; height: 56px; z-index: 5;
+    display: flex; align-items: center; gap: 14px; padding: 0 14px;
+    background: #1e3a2f; color: #f2e8d5; border-bottom: 2px solid #e8b84b; }
+  #topbar h1 { font-family: Georgia, "Times New Roman", serif; font-size: 21px; letter-spacing: 0.5px; color: #f2e8d5; white-space: nowrap; }
+  #topbar h1 em { color: #e8b84b; font-style: normal; }
+  #day-readout { font-size: 14px; font-weight: 600; white-space: nowrap; }
+  #season-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; border: 1px solid rgba(0,0,0,0.4); }
+  .resources { display: flex; gap: 12px; margin-left: auto; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .resources span b { color: #e8b84b; font-weight: 700; }
+  .resources .res-label { color: #c9bd9f; font-weight: 500; margin-right: 2px; }
+  .speed { display: flex; gap: 4px; }
+  .speed button, #sound-toggle { background: #2c4f40; color: #f2e8d5; border: 1px solid #4a6b5a;
+    border-radius: 6px; padding: 6px 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .speed button:hover, #sound-toggle:hover { background: #3a6350; }
+  .speed button.active { background: #d96c2c; border-color: #d96c2c; color: #fff; }
+  #sound-toggle { margin-left: 6px; }
+
+  /* Left panel: the build menu, always open over the map. */
+  #build-panel { position: absolute; left: 0; top: 56px; bottom: 64px; width: 240px; z-index: 5;
+    background: #f2e8d5; border-right: 2px solid #c9bd9f; padding: 10px; overflow-y: auto; }
+  #build-panel h2 { font-family: Georgia, serif; font-size: 15px; color: #1e3a2f; margin-bottom: 2px; }
+  #build-panel .panel-sub { font-size: 11px; color: #6b5d45; margin-bottom: 8px; }
+  #build-menu { display: flex; flex-direction: column; gap: 5px; }
+  .build-card { position: relative; text-align: left; background: #fffdf6; border: 1px solid #c9bd9f;
+    border-radius: 7px; padding: 6px 26px 6px 8px; cursor: pointer; font-family: inherit; }
+  .build-card:hover { border-color: #d96c2c; }
+  .build-card.selected { border: 2px solid #d96c2c; background: #fdeedd; padding: 5px 25px 5px 7px; }
+  .build-card.poor { opacity: 0.55; }
+  .build-card.poor:hover { border-color: #c9bd9f; }
+  .build-name { display: block; font-size: 13px; font-weight: 700; color: #1e3a2f; }
+  .build-cost { display: block; font-size: 11px; color: #8a5a33; font-weight: 600; }
+  .build-desc { display: block; font-size: 11px; color: #6b5d45; line-height: 1.3; }
+  .build-key { position: absolute; top: 6px; right: 7px; font-size: 11px; font-weight: 700;
+    color: #fff; background: #1e3a2f; border-radius: 4px; padding: 1px 6px; }
+  #objective { margin-top: 10px; background: #1e3a2f; color: #f2e8d5; border-radius: 7px;
+    padding: 8px 10px; font-size: 12px; line-height: 1.45; }
+  #objective::before { content: "Goal: "; color: #e8b84b; font-weight: 700; }
+
+  /* Right panel: the colonist roster. */
+  #roster-panel { position: absolute; right: 0; top: 56px; bottom: 64px; width: 220px; z-index: 5;
+    background: #f2e8d5; border-left: 2px solid #c9bd9f; padding: 10px; overflow-y: auto; }
+  #roster-panel h2 { font-family: Georgia, serif; font-size: 15px; color: #1e3a2f; margin-bottom: 2px; }
+  #roster-panel .panel-sub { font-size: 11px; color: #6b5d45; margin-bottom: 8px; }
+  .roster-row { display: block; width: 100%; text-align: left; background: #fffdf6; border: 1px solid #c9bd9f;
+    border-radius: 7px; padding: 4px 8px; margin-bottom: 3px; cursor: pointer; font-family: inherit; }
+  .roster-row:hover { border-color: #5b8c4a; }
+  .roster-name { font-size: 13px; font-weight: 700; color: #1e3a2f; }
+  .roster-role { float: right; font-size: 11px; font-weight: 700; color: #d96c2c; }
+  .roster-bars { display: flex; gap: 3px; margin: 4px 0 3px; }
+  .roster-bars i, .roster-bars b, .roster-bars u { display: block; height: 4px; border-radius: 2px; text-decoration: none; }
+  .roster-bars i { background: #d96c2c; }
+  .roster-bars b { background: #5b8c4a; }
+  .roster-bars u { background: #e8b84b; }
+  .roster-status { font-size: 11px; color: #6b5d45; }
+
+  /* Bottom bar: event log and market trade. */
+  #bottombar { position: absolute; left: 240px; right: 220px; bottom: 0; height: 64px; z-index: 5;
+    display: flex; align-items: center; gap: 12px; padding: 8px 14px;
+    background: #1e3a2f; color: #f2e8d5; border-top: 2px solid #e8b84b; }
+  #event-log { flex: 1; font-size: 12px; line-height: 1.5; color: #d8cdb2; white-space: pre-line; overflow: hidden; }
+  .trade { display: flex; flex-direction: column; gap: 4px; }
+  .trade button { background: #d96c2c; color: #fff; border: none; border-radius: 6px;
+    padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .trade button:hover:not(:disabled) { background: #b85a24; }
+  .trade button:disabled { background: #4a6b5a; opacity: 0.6; cursor: not-allowed; }
+
+  /* Toast: one line of feedback above the bottom bar. */
+  #toast { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%) translateY(8px); z-index: 8;
+    background: #2a2118; color: #f2e8d5; font-size: 13px; padding: 8px 16px; border-radius: 20px;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; white-space: nowrap; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Screens: title, pause, ending. */
+  .screen { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: rgba(20, 42, 34, 0.82); }
+  .screen.hidden { display: none; }
+  .panel { width: 560px; max-width: 92%; background: #f2e8d5; border-radius: 12px; padding: 28px 32px;
+    border: 3px solid #e8b84b; text-align: center; }
+  .panel h1 { font-family: Georgia, serif; font-size: 34px; color: #1e3a2f; margin-bottom: 4px; }
+  .panel h1 em { color: #d96c2c; font-style: normal; }
+  .panel p { font-size: 14px; line-height: 1.55; color: #4a4033; margin: 10px 0; }
+  .panel .big { font-size: 15px; }
+  .panel button { background: #d96c2c; color: #fff; border: none; border-radius: 8px;
+    padding: 11px 26px; font-size: 15px; font-weight: 700; cursor: pointer; margin: 6px 4px 0; }
+  .panel button:hover { background: #b85a24; }
+  .panel button.ghost { background: #1e3a2f; }
+  .panel button.ghost:hover { background: #2c4f40; }
+  #how-panel { display: none; text-align: left; background: #fffdf6; border: 1px solid #c9bd9f;
+    border-radius: 8px; padding: 12px 16px; margin-top: 12px; font-size: 13px; line-height: 1.6; color: #4a4033; }
+  #how-panel.open { display: block; }
+  #title-best, #over-best { font-weight: 700; color: #8a5a33; }
+  #over-stats { font-size: 13px; color: #6b5d45; }
+  kbd { background: #1e3a2f; color: #f2e8d5; border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720" aria-label="Emberfall Vale: build a colony in a mountain valley"></canvas>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <header id="topbar">
+    <h1>Emberfall <em>Vale</em></h1>
+    <div id="day-readout"><span id="season-dot"></span><span id="day-text">Day 1 of 28 · Spring · 07:00 · clear</span></div>
+    <div class="resources">
+      <span><span class="res-label">Wood</span><b id="res-wood">40</b></span>
+      <span><span class="res-label">Stone</span><b id="res-stone">25</b></span>
+      <span><span class="res-label">Food</span><b id="res-food">30/60</b></span>
+      <span><span class="res-label">Gold</span><b id="res-gold">10</b></span>
+      <span><span class="res-label">Tools</span><b id="res-tools">0</b></span>
+      <span><span class="res-label">People</span><b id="res-pop">5/5</b></span>
+    </div>
+    <div class="speed">
+      <button id="speed-pause" title="Pause (Space)">II</button>
+      <button id="speed-1" class="active" title="Normal speed">1x</button>
+      <button id="speed-2" title="Fast">2x</button>
+      <button id="speed-3" title="Fastest">3x</button>
+    </div>
+    <button id="sound-toggle">Sound: On</button>
+  </header>
+
+  <aside id="build-panel">
+    <h2>Build</h2>
+    <div class="panel-sub">Click a card, then click the map. Keys 1–0 work too.</div>
+    <div id="build-menu"></div>
+    <div id="objective">Build the Town Hall and reach 10 colonists before Day 28 ends.</div>
+  </aside>
+
+  <aside id="roster-panel">
+    <h2>Colonists</h2>
+    <div class="panel-sub">Click a row to change that colonist's role.</div>
+    <div id="roster-list"></div>
+  </aside>
+
+  <footer id="bottombar">
+    <div id="event-log">Five founders reach Emberfall Vale at dawn, with a cart of seed and a plan.</div>
+    <div class="trade">
+      <button id="trade-sell" disabled>Sell 5 food for 4 gold</button>
+      <button id="trade-buy" disabled>Buy 5 wood for 3 gold</button>
+    </div>
+  </footer>
+
+  <div id="toast"></div>
+
+  <div id="title-screen" class="screen">
+    <div class="panel">
+      <h1>Emberfall <em>Vale</em></h1>
+      <p class="big">Five founders, one mountain valley, twenty-eight days. Raise houses, farms and workshops, keep every colonist fed and rested, and turn a camp into a town before the year runs out.</p>
+      <p>Raiders come at night. Winter stops the fields. The trader passes twice. Travellers arrive on days 14, 21 and 24. Build the Town Hall and gather ten colonists to win.</p>
+      <button id="play-button">Found the colony</button>
+      <button id="how-button" class="ghost">How to play</button>
+      <div id="how-panel">
+        <b>Build:</b> pick a card on the left (or press <kbd>1</kbd>–<kbd>0</kbd>), then click the map. Green means the ground accepts it.<br>
+        <b>Work:</b> colonists walk to their job on their own. Click a colonist in the right panel to change their role.<br>
+        <b>Live:</b> everyone eats at dusk and sleeps at night. Hunger and exhaustion kill. Wells lift morale; tools speed all work.<br>
+        <b>Time:</b> <kbd>Space</kbd> pauses, <kbd>+</kbd>/<kbd>-</kbd> change speed, <kbd>M</kbd> mutes.
+      </div>
+      <p id="title-best"></p>
+    </div>
+  </div>
+
+  <div id="pause-screen" class="screen hidden">
+    <div class="panel">
+      <h1>Paused</h1>
+      <p>The vale waits for you.</p>
+      <button id="resume-button">Resume</button>
+      <button id="restart-button" class="ghost">Restart</button>
+      <button id="quit-button" class="ghost">Quit to title</button>
+    </div>
+  </div>
+
+  <div id="over-screen" class="screen hidden">
+    <div class="panel">
+      <h1 id="over-title">The Vale Thrives</h1>
+      <p id="over-reason"></p>
+      <p id="over-stats"></p>
+      <p id="over-best"></p>
+      <button id="over-restart">Play again</button>
+      <button id="over-menu" class="ghost">Title screen</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
